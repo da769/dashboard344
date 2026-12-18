@@ -1,44 +1,11 @@
-import React, { useState } from 'react'
-import { FaEnvelope, FaRegBell, FaSearch } from 'react-icons/fa'
+/* eslint-disable react/prop-types */
+import { useState } from 'react'
+import { FaBars, FaBell, FaChevronDown, FaSearch } from 'react-icons/fa'
 import profile from '../assets/profile.png'
 
-const DashboardView = () => {
-  const [open, setOpen] = useState(false)
-
-  const showDropDown =()=>{
-    setOpen(!open)
-  }
-  return (
-    <div className='flex items-center justify-between h-[70px] shadow-1g px-[25px]'>
-      <div className='flex items-center rounded-[5px]'>
-        <input type='text' className='bg-[#F8F9FC] h-[40px] outline-none p1-[13px] w-[350px] rounded-[5px] placeholder:text-[14px] leading-[20px] font-normal' placeholder='search for...'/> 
-        <div className='bg-[#4E73DF] h-[14px] flex items-center justify-center cursor-pointer rounded--tr-[5px] rounded-br-[5px]'>
-          <FaSearch color='white' />
-        </div>
-      </div>
-      <div className='flex items-center gap-[15px] relative'>
-        <div className='flex items-center gap-[25px] border-r-[1px] pr-[25px]'>
-          <FaRegBell />
-          <FaEnvelope />
-        </div>
-        <div className='flex items-center gap-[15px] relative' onClick={showDropDown}>
-          <p>Douglas Gee</p>
-          <div className='h-[50px] rounded-full bg-[#4E73DF] cursor-pointer flex items-center justify-center relative'>
-            <img src={profile} alt='' />
-          </div>
-
-          {
-            open &&
-            <div className='bg-white border h-[120px] w-[150px] absolute bottom-[135px] z-20 right-0 pt-[15px] space-y-[10px]'>
-              <p className='cursor-pointer hover:text-[blue] font-semibold'>profile</p>
-              <p className='cursor-pointer hover:text-[blue] font-semibold'>Settings</p>
-              <p className='cursor-pointer hover:text-[blue] font-semibold'>Log out</p>
-            </div>
-          }
-        </div>
-      </div>
-    </div>
-  )
+function DashboardView({ onMenuToggle }) {
+  const [menuOpen, setMenuOpen] = useState(false)
+  return <header className="topbar"><button className="menu-toggle" onClick={onMenuToggle} aria-label="Open navigation"><FaBars /></button><div className="search-box"><FaSearch /><input type="search" placeholder="Search anything..." aria-label="Search" /><kbd>⌘ K</kbd></div><div className="topbar-actions"><button className="icon-button notification-button" aria-label="Notifications"><FaBell /><span /></button><div className="profile-wrap"><button className="profile-button" onClick={() => setMenuOpen(!menuOpen)} aria-expanded={menuOpen}><img src={profile} alt="" /><span><strong>Douglas Gee</strong><small>Administrator</small></span><FaChevronDown /></button>{menuOpen && <div className="profile-menu"><button>My profile</button><button>Account settings</button><button>Sign out</button></div>}</div></div></header>
 }
 
 export default DashboardView

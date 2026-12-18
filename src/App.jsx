@@ -1,44 +1,12 @@
-import React from 'react';
-import './App.css';
-import Sidebar from './components/Sidebar';
-import DashboardView from './components/DashboardView';
-import { Outlet } from 'react-router-dom';
+import { useState } from 'react'
+import { Outlet } from 'react-router-dom'
+import './App.css'
+import Sidebar from './components/Sidebar'
+import DashboardView from './components/DashboardView'
 
 function App() {
-  return (
-    <div className="flex">
-      <div className='sidebar-container'>
-        <Sidebar />
-      </div>
-      <div className='basis-[88%] border h-[100vh] overflow-scroll'>
-      <DashboardView />
-      </div>
-      {/* <div className='MainDash'>MainDash</div> */}
-      <div className=''>
-        <Outlet></Outlet>
-      </div>
-    </div>
-  );
+  const [sidebarOpen, setSidebarOpen] = useState(false)
+  return <div className="app-shell"><Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />{sidebarOpen && <button className="sidebar-backdrop" aria-label="Close navigation" onClick={() => setSidebarOpen(false)} />}<main className="main-shell"><DashboardView onMenuToggle={() => setSidebarOpen(true)} /><div className="page-content"><Outlet /></div></main></div>
 }
 
-export default App;
-
-
-
-
-
-// import './App.css'
-// import Sidebar from './components/Sidebar'
-
-// function App() {
-//   return(
-//     <div className="flex">
-//     <div className='basis-[12%] h-[100vh] border'>
-//      <Sidebar />
-//     </div>
-//     <div className='basis-[88%] border'>d</div>
-//   </div>
-//   )
-// }
-
-// export default App
+export default App
