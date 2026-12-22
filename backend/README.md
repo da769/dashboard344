@@ -23,5 +23,6 @@ The API runs at `http://localhost:4000`.
 - `GET /api/projects`
 - `PATCH /api/projects/:id`
 - `GET /api/invoices`
+- `POST /api/auth/login` (reserved; currently returns `501`)
 
-The current store is an in-memory development repository, so data resets when the server restarts. The route and store boundary is intentionally separated so it can be replaced with Prisma/PostgreSQL without changing the frontend API contract.
+Dashboard summary and activity use the in-memory development store, so those values reset when the server restarts. Customers, projects, and invoices use Prisma/PostgreSQL. Routes and controllers are separated so the service layer can be expanded without changing the frontend API contract.
