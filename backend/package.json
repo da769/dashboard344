@@ -6,9 +6,12 @@
   "scripts": {
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
-    "check": "node --check src/server.js",
+    "check": "node --check src/server.js && node --check src/auth.js && node --check src/http.js && node --check src/config/db.js && node --check src/db.js && node --check src/store.js && node --check src/routes/auth.routes.js && node --check src/routes/user.routes.js && node --check src/routes/customer.routes.js && node --check src/routes/dashboard.routes.js && node --check src/routes/invoice.routes.js && node --check src/routes/project.routes.js && node --check src/controllers/auth.controller.js && node --check src/controllers/user.controller.js && node --check src/controllers/customer.controller.js && node --check src/controllers/dashboard.controller.js && node --check src/controllers/invoice.controller.js && node --check src/controllers/project.controller.js && node --check src/validators/auth.validator.js && node --check src/validators/common.validator.js && node --check src/validators/customer.validator.js && node --check src/validators/dashboard.validator.js && node --check src/validators/invoice.validator.js && node --check src/validators/project.validator.js && node --check src/scripts/bootstrap-admin.js",
     "db:generate": "prisma generate",
-    "db:migrate": "prisma migrate dev"
+    "db:migrate": "prisma migrate dev",
+    "db:deploy": "prisma migrate deploy",
+    "db:status": "prisma migrate status",
+    "auth:bootstrap-admin": "node src/scripts/bootstrap-admin.js"
   },
   "dependencies": {
     "@fastify/cors": "^10.0.1",

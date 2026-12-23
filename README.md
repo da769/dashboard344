@@ -1,8 +1,34 @@
-# React + Vite
+# Northstar Dashboard
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React 18, Vite, Tailwind CSS, and Recharts frontend for the Fastify Dashboarding API.
 
-Currently, two official plugins are available:
+## Frontend environment
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react/README.md) uses [Babel](https://babeljs.io/) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+Set `VITE_API_BASE_URL` to the Fastify API origin before starting Vite or building the frontend. Copy `.env.example` to `.env.local` and set the value for your environment, or provide it directly in the process environment. Vite embeds `VITE_` variables in client assets, so use this variable only for the API origin; never put secrets or JWT keys in frontend environment variables.
+
+Example local value:
+
+```text
+VITE_API_BASE_URL=http://127.0.0.1:4000
+```
+
+The backend must allow the frontend origin through `FRONTEND_ORIGIN`. The backend API requires JWT authentication for dashboard, activity, customer, project, and invoice endpoints. Sign in with an existing account, or register a Viewer account from `/register`.
+
+## Run and verify
+
+Start the Fastify API in one terminal, then run:
+
+```bash
+npm install
+npm run dev
+```
+
+Build the frontend with `npm run build`; run `npm run lint` for lint checks. The dashboard, customer, project, and invoice screens load data from the API and provide role-aware create/update/delete controls, search/status filters, pagination, loading states, empty states, and request errors.
+
+## Access levels
+
+- Viewer: read dashboard and records.
+- Manager: read, create, and update customers, projects, and invoices.
+- Admin: all Manager capabilities, delete records, and change user roles.
+
+The browser keeps the short-lived access token in session storage and sends it as `Authorization: Bearer <token>`. Signing out calls the backend logout endpoint to revoke the token.

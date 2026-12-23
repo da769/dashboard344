@@ -8,6 +8,25 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+enum UserRole {
+  Admin
+  Manager
+  Viewer
+}
+
+model User {
+  id            String   @id @default(cuid())
+  name          String
+  email         String   @unique
+  passwordHash  String
+  role          UserRole @default(Viewer)
+  tokenVersion  Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([role])
+}
+
 model Customer {
   id        String    @id @default(cuid())
   name      String
@@ -16,25 +35,39 @@ model Customer {
   createdAt DateTime  @default(now())
   projects  Project[]
   invoices  Invoice[]
+
+  @@index([status, createdAt])
 }
 
 model Project {
   id         String   @id @default(cuid())
   name       String
   customerId String
-  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
   status     String   @default("planned")
   progress   Int      @default(0)
   dueDate    DateTime?
+  completedAt DateTime?
+
+  @@index([customerId])
+  @@index([status])
+  @@index([completedAt])
 }
 
 model Invoice {
   id         String   @id @default(cuid())
   customerId String
-  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
   amount     Int
   status     String   @default("pending")
   issuedAt   DateTime @default(now())
+  dueDate    DateTime?
+  paidAt     DateTime?
+
+  @@index([customerId])
+  @@index([status, issuedAt])
+  @@index([status, dueDate])
+  @@index([paidAt])
 }
 
 model Activity {
@@ -42,57 +75,6 @@ model Activity {
   type      String
   message   String
   createdAt DateTime @default(now())
+
+  @@index([createdAt])
 }
-
-
-
-
-
-
-
-
-
-// generator client {
-//   provider = "prisma-client-js"
-// }
-
-// datasource db {
-//   provider = "postgresql"
-//   url      = env("DATABASE_URL")
-// }
-
-// model Customer {
-//   id        String    @id @default(cuid())
-//   name      String
-//   email     String    @unique
-//   status    String    @default("active")
-//   createdAt DateTime  @default(now())
-//   projects  Project[]
-//   invoices  Invoice[]
-// }
-
-// model Project {
-//   id         String   @id @default(cuid())
-//   name       String
-//   customerId String
-//   customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
-//   status     String   @default("planned")
-//   progress   Int      @default(0)
-//   dueDate    DateTime?
-// }
-
-// model Invoice {
-//   id         String   @id @default(cuid())
-//   customerId String
-//   customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
-//   amount     Int
-//   status     String   @default("pending")
-//   issuedAt   DateTime @default(now())
-// }
-
-// model Activity {
-//   id        String   @id @default(cuid())
-//   type      String
-//   message   String
-//   createdAt DateTime @default(now())
-// }

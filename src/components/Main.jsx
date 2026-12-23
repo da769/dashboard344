@@ -1,17 +1,101 @@
-import { FaArrowDown, FaArrowUp, FaCalendarAlt, FaCheckCircle, FaClock, FaEllipsisH, FaPlus, FaUsers } from 'react-icons/fa'
+import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { FaCalendarAlt, FaCheckCircle, FaClock, FaPlus, FaUsers } from 'react-icons/fa'
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { dashboardApi, projectsApi } from '../api'
 import PieComponent from './PieComponent'
+import CustomerGrowthChart from './CustomerGrowthChart'
 
-const revenueData = [{ month: 'Jan', revenue: 32, expenses: 21 }, { month: 'Feb', revenue: 41, expenses: 25 }, { month: 'Mar', revenue: 36, expenses: 27 }, { month: 'Apr', revenue: 52, expenses: 31 }, { month: 'May', revenue: 47, expenses: 33 }, { month: 'Jun', revenue: 64, expenses: 38 }, { month: 'Jul', revenue: 58, expenses: 41 }, { month: 'Aug', revenue: 74, expenses: 44 }, { month: 'Sep', revenue: 69, expenses: 45 }, { month: 'Oct', revenue: 82, expenses: 51 }, { month: 'Nov', revenue: 78, expenses: 55 }, { month: 'Dec', revenue: 91, expenses: 59 }]
-const statCards = [{ label: 'Total revenue', value: '$128,430', change: '+12.8%', note: 'vs. last month', icon: '$', tone: 'purple', up: true }, { label: 'Active customers', value: '2,420', change: '+8.2%', note: 'vs. last month', icon: FaUsers, tone: 'blue', up: true }, { label: 'Open projects', value: '38', change: '-4.5%', note: 'vs. last month', icon: '↗', tone: 'orange', up: false }, { label: 'Pending invoices', value: '$18,240', change: '+3.1%', note: 'vs. last month', icon: '◷', tone: 'green', up: true }]
-const projects = [{ name: 'Website redesign', client: 'Acme Corporation', progress: 78, due: 'Due in 4 days', color: 'purple' }, { name: 'Mobile app development', client: 'Bright Labs', progress: 54, due: 'Due in 12 days', color: 'blue' }, { name: 'Brand identity package', client: 'Verde & Co.', progress: 32, due: 'Due in 19 days', color: 'orange' }]
+function utcDate(date) {
+  return date.toISOString().slice(0, 10)
+}
+
+function getRange(range) {
+  const today = new Date()
+  const end = utcDate(today)
+  if (range === 'year') return { from: `${today.getUTCFullYear()}-01-01`, to: end }
+  if (range === '30days') {
+    const start = new Date(today)
+    start.setUTCDate(start.getUTCDate() - 29)
+    return { from: utcDate(start), to: end }
+  }
+  return {}
+}
+
+function formatAmount(value) {
+  return new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 }).format(value ?? 0)
+}
+
+function formatMonth(value) {
+  return new Intl.DateTimeFormat(undefined, { month: 'short', year: '2-digit', timeZone: 'UTC' }).format(new Date(`${value}-01T00:00:00Z`))
+}
+
+function formatWhen(value) {
+  const seconds = Math.round((new Date(value).getTime() - Date.now()) / 1000)
+  const units = [['year', 31536000], ['month', 2592000], ['day', 86400], ['hour', 3600], ['minute', 60]]
+  const relative = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' })
+  for (const [unit, size] of units) {
+    if (Math.abs(seconds) >= size) return relative.format(Math.round(seconds / size), unit)
+  }
+  return 'Just now'
+}
+
+function changeLabel(value) {
+  if (value === null || value === undefined) return 'No prior baseline'
+  return `${value > 0 ? '+' : ''}${value}% vs previous period`
+}
 
 function Main() {
+  const navigate = useNavigate()
+  const [range, setRange] = useState('year')
+  const [data, setData] = useState(null)
+  const [projects, setProjects] = useState([])
+  const [activities, setActivities] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [revision, setRevision] = useState(0)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    setLoading(true)
+    setError('')
+    Promise.all([
+      dashboardApi.summary(getRange(range), { signal: controller.signal }),
+      projectsApi.list({ page: 1, limit: 3 }, { signal: controller.signal }),
+      dashboardApi.activity({ ...getRange(range), page: 1, limit: 4 }, { signal: controller.signal }),
+    ])
+      .then(([summary, projectResult, activityResult]) => {
+        setData(summary)
+        setProjects(projectResult.data)
+        setActivities(activityResult.data)
+      })
+      .catch((requestError) => {
+        if (requestError.name !== 'AbortError') setError(requestError.message)
+      })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false) })
+    return () => controller.abort()
+  }, [range, revision])
+
+  if (loading && !data) return <div className="dashboard-page"><p className="state-message">Loading your business dashboard…</p></div>
+  if (error && !data) return <div className="dashboard-page"><div className="resource-error" role="alert">{error}<button className="text-button" onClick={() => setRevision((value) => value + 1)}>Retry</button></div></div>
+  if (!data) return null
+
+  const cards = [
+    { label: 'Collected revenue', value: formatAmount(data.invoices.collectedRevenue), note: changeLabel(data.comparison.change.collectedRevenue.percent), icon: '$', tone: 'purple' },
+    { label: 'Total customers', value: data.customers.total.toLocaleString(), note: `${data.customers.active} active · ${data.customers.inactive} inactive`, icon: FaUsers, tone: 'blue' },
+    { label: 'Open projects', value: (data.projects.ongoing + data.projects.planned).toLocaleString(), note: `${data.projects.completed} completed · ${data.projects.completionRate}% completion`, icon: FaCheckCircle, tone: 'orange' },
+    { label: 'Pending invoices', value: formatAmount(data.invoices.pending.amount), note: `${data.invoices.pending.count} pending · ${data.invoices.overdue.count} overdue`, icon: FaClock, tone: 'green' },
+  ]
+  const revenue = data.charts.revenueTrend
+  const activity = activities
+
   return <div className="dashboard-page">
-    <section className="welcome-row"><div><p className="eyebrow">Monday, December 18, 2026</p><h1>Good morning, Douglas <span>👋</span></h1><p className="welcome-copy">Here&apos;s what&apos;s happening with your business today.</p></div><button className="primary-button"><FaPlus /> Create new</button></section>
-    <section className="stat-grid">{statCards.map(({ label, value, change, note, icon: Icon, tone, up }) => <article className="stat-card" key={label}><div className={`stat-icon stat-icon--${tone}`}>{typeof Icon === 'function' ? <Icon /> : Icon}</div><div className="stat-content"><p>{label}</p><h2>{value}</h2><span className={up ? 'change change--up' : 'change change--down'}>{up ? <FaArrowUp /> : <FaArrowDown />} {change}</span><small>{note}</small></div><button className="card-menu" aria-label={`More options for ${label}`}><FaEllipsisH /></button></article>)}</section>
-    <section className="content-grid content-grid--wide"><article className="panel revenue-panel"><div className="panel-header"><div><h2>Revenue overview</h2><p>Monthly revenue performance</p></div><button className="select-button">This year <FaCalendarAlt /></button></div><div className="legend"><span><i className="legend-dot legend-dot--purple" />Revenue</span><span><i className="legend-dot legend-dot--gray" />Expenses</span></div><div className="chart-wrap"><ResponsiveContainer width="100%" height="100%"><AreaChart data={revenueData} margin={{ top: 12, right: 4, left: -20, bottom: 0 }}><defs><linearGradient id="revenueFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#7567f8" stopOpacity={0.22} /><stop offset="100%" stopColor="#7567f8" stopOpacity={0} /></linearGradient></defs><CartesianGrid vertical={false} stroke="#edf0f5" /><XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fill: '#8b93a7', fontSize: 12 }} /><YAxis axisLine={false} tickLine={false} tick={{ fill: '#8b93a7', fontSize: 12 }} tickFormatter={(value) => `$${value}k`} /><Tooltip formatter={(value) => [`$${value}k`, '']} contentStyle={{ border: 0, borderRadius: 10, boxShadow: '0 8px 24px rgba(30, 42, 70, .12)' }} /><Area type="monotone" dataKey="revenue" stroke="#7567f8" strokeWidth={3} fill="url(#revenueFill)" /><Area type="monotone" dataKey="expenses" stroke="#c9cfdb" strokeWidth={2} fill="none" /></AreaChart></ResponsiveContainer></div></article><article className="panel revenue-source-panel"><div className="panel-header"><div><h2>Revenue sources</h2><p>Where your revenue comes from</p></div><button className="more-button" aria-label="More options"><FaEllipsisH /></button></div><PieComponent /></article></section>
-    <section className="content-grid content-grid--bottom"><article className="panel projects-panel"><div className="panel-header"><div><h2>Active projects</h2><p>Track your team&apos;s progress</p></div><button className="text-button">View all</button></div><div className="project-list">{projects.map((project) => <div className="project-row" key={project.name}><div className={`project-avatar project-avatar--${project.color}`}>{project.name.charAt(0)}</div><div className="project-info"><div className="project-title"><strong>{project.name}</strong><span>{project.progress}%</span></div><p>{project.client} <span>•</span> {project.due}</p><div className="progress-track"><div className={`progress-fill progress-fill--${project.color}`} style={{ width: `${project.progress}%` }} /></div></div></div>)}</div></article><article className="panel activity-panel"><div className="panel-header"><div><h2>Recent activity</h2><p>Latest updates from your team</p></div><button className="more-button" aria-label="More options"><FaEllipsisH /></button></div><div className="activity-list"><div className="activity-item"><div className="activity-icon activity-icon--green"><FaCheckCircle /></div><p><strong>Invoice paid</strong><span>Acme Corporation paid invoice #1048</span><small>12 minutes ago</small></p></div><div className="activity-item"><div className="activity-icon activity-icon--blue"><FaUsers /></div><p><strong>New customer added</strong><span>Maria Santos joined your workspace</span><small>2 hours ago</small></p></div><div className="activity-item"><div className="activity-icon activity-icon--orange"><FaClock /></div><p><strong>Project deadline updated</strong><span>Website redesign moved to Dec 22</span><small>Yesterday</small></p></div></div></article></section>
+    <section className="welcome-row"><div><p className="eyebrow">Business overview · {data.period.from} to {data.period.to}</p><h1>Your business at a glance</h1><p className="welcome-copy">Live performance from your connected workspace.</p></div><button className="primary-button" onClick={() => navigate('/projects')}><FaPlus /> Create new</button></section>
+    {error && <div className="resource-error" role="alert">{error}<button className="text-button" onClick={() => setRevision((value) => value + 1)}>Retry</button></div>}
+    <section className="stat-grid">{cards.map(({ label, value, note, icon: Icon, tone }) => <article className="stat-card" key={label}><div className={`stat-icon stat-icon--${tone}`}>{typeof Icon === 'function' ? <Icon /> : Icon}</div><div className="stat-content"><p>{label}</p><h2>{value}</h2><small className="stat-note">{note}</small></div></article>)}</section>
+    <section className="content-grid content-grid--wide"><article className="panel revenue-panel"><div className="panel-header"><div><h2>Collected revenue</h2><p>Monthly payments recorded in the database</p></div><label className="select-button">{range === 'year' ? 'This year' : range === '30days' ? 'Last 30 days' : 'Last 12 months'} <FaCalendarAlt /><select aria-label="Dashboard date range" value={range} onChange={(event) => setRange(event.target.value)}><option value="year">This year</option><option value="30days">Last 30 days</option><option value="12months">Last 12 months</option></select></label></div><div className="chart-wrap">{revenue.length ? <ResponsiveContainer width="100%" height="100%"><AreaChart data={revenue} margin={{ top: 12, right: 4, left: -20, bottom: 0 }}><defs><linearGradient id="revenueFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#7567f8" stopOpacity={0.22} /><stop offset="100%" stopColor="#7567f8" stopOpacity={0} /></linearGradient></defs><CartesianGrid vertical={false} stroke="#edf0f5" /><XAxis dataKey="month" tickFormatter={formatMonth} axisLine={false} tickLine={false} tick={{ fill: '#8b93a7', fontSize: 12 }} /><YAxis axisLine={false} tickLine={false} tick={{ fill: '#8b93a7', fontSize: 12 }} tickFormatter={(value) => new Intl.NumberFormat(undefined, { notation: 'compact' }).format(value)} /><Tooltip labelFormatter={formatMonth} formatter={(value) => [formatAmount(value), 'Collected']} contentStyle={{ border: 0, borderRadius: 10, boxShadow: '0 8px 24px rgba(30, 42, 70, .12)' }} /><Area type="monotone" dataKey="collectedRevenue" name="Collected revenue" stroke="#7567f8" strokeWidth={3} fill="url(#revenueFill)" /></AreaChart></ResponsiveContainer> : <p className="resource-empty">No paid invoices in this period.</p>}</div></article><article className="panel revenue-source-panel"><div className="panel-header"><div><h2>Invoice status</h2><p>Current period by invoice amount</p></div></div><PieComponent invoices={data.invoices} /></article></section>
+    <section className="content-grid content-grid--growth"><CustomerGrowthChart data={data.charts.customerGrowth} /></section>
+    <section className="content-grid content-grid--bottom"><article className="panel projects-panel"><div className="panel-header"><div><h2>Recent projects</h2><p>Progress and upcoming deadlines</p></div><button className="text-button" onClick={() => navigate('/projects')}>View all</button></div>{loading ? <p className="state-message">Refreshing projects…</p> : projects.length === 0 ? <p className="resource-empty">No projects yet.</p> : <div className="project-list">{projects.map((project, index) => <div className="project-row" key={project.id}><div className={`project-avatar project-avatar--${['purple', 'blue', 'orange'][index % 3]}`}>{project.name.charAt(0)}</div><div className="project-info"><div className="project-title"><strong>{project.name}</strong><span>{project.progress}%</span></div><p>{project.customer?.name || 'Customer'} <span>·</span> Due {project.dueDate ? new Date(project.dueDate).toLocaleDateString() : 'not set'}</p><div className="progress-track"><div className={`progress-fill progress-fill--${['purple', 'blue', 'orange'][index % 3]}`} style={{ width: `${project.progress}%` }} /></div></div></div>)}</div>}</article><article className="panel activity-panel"><div className="panel-header"><div><h2>Recent activity</h2><p>Latest recorded business updates</p></div></div>{activity.length === 0 ? <p className="resource-empty">No recent activity.</p> : <div className="activity-list">{activity.slice(0, 4).map((item, index) => <div className="activity-item" key={item.id}><div className={`activity-icon activity-icon--${['green', 'blue', 'orange'][index % 3]}`}><FaCheckCircle /></div><p><strong>{item.type.replaceAll('_', ' ')}</strong><span>{item.message}</span><small>{formatWhen(item.createdAt)}</small></p></div>)}</div>}</article></section>
   </div>
 }
 
