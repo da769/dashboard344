@@ -6,7 +6,7 @@ const passwordSchema = z.string().min(12).max(72).refine(
   'Password must be at most 72 UTF-8 bytes for bcrypt',
 )
 
-export const registerSchema = z.object({
+export const bootstrapAdminSchema = z.object({
   name: z.string().trim().min(2).max(200),
   email: emailSchema,
   password: passwordSchema,

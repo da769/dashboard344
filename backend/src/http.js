@@ -38,7 +38,7 @@ export async function paginatedFindMany(model, {
 export async function withActivity(prisma, mutation) {
   return prisma.$transaction(async (tx) => {
     const { value, activity } = await mutation(tx)
-    await tx.activity.create({ data: activity })
+    if (activity) await tx.activity.create({ data: activity })
     return value
   })
 }

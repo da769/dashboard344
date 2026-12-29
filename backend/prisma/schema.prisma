@@ -20,15 +20,33 @@ model User {
   email         String   @unique
   passwordHash  String
   role          UserRole @default(Viewer)
+  workspaceId   String
+  workspace     Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
   tokenVersion  Int      @default(0)
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
+  @@index([workspaceId, role])
   @@index([role])
+}
+
+model Workspace {
+  id        String     @id @default(cuid())
+  name      String
+  createdAt DateTime   @default(now())
+  users     User[]
+  customers Customer[]
+  projects  Project[]
+  invoices  Invoice[]
+  activities Activity[]
+
+  @@index([name])
 }
 
 model Customer {
   id        String    @id @default(cuid())
+  workspaceId String
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
   name      String
   email     String    @unique
   status    String    @default("active")
@@ -36,19 +54,26 @@ model Customer {
   projects  Project[]
   invoices  Invoice[]
 
+  @@unique([workspaceId, id])
+  @@index([workspaceId, status, createdAt])
   @@index([status, createdAt])
 }
 
 model Project {
   id         String   @id @default(cuid())
+  workspaceId String
+  workspace  Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
   name       String
   customerId String
-  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  customer   Customer @relation(fields: [workspaceId, customerId], references: [workspaceId, id], onDelete: Restrict)
   status     String   @default("planned")
   progress   Int      @default(0)
   dueDate    DateTime?
   completedAt DateTime?
 
+  @@index([workspaceId, status, id])
+  @@index([workspaceId, customerId])
+  @@index([workspaceId, completedAt])
   @@index([customerId])
   @@index([status])
   @@index([completedAt])
@@ -56,14 +81,20 @@ model Project {
 
 model Invoice {
   id         String   @id @default(cuid())
+  workspaceId String
+  workspace  Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
   customerId String
-  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  customer   Customer @relation(fields: [workspaceId, customerId], references: [workspaceId, id], onDelete: Restrict)
   amount     Int
   status     String   @default("pending")
   issuedAt   DateTime @default(now())
   dueDate    DateTime?
   paidAt     DateTime?
 
+  @@index([workspaceId, status, issuedAt])
+  @@index([workspaceId, status, dueDate])
+  @@index([workspaceId, paidAt])
+  @@index([workspaceId, customerId])
   @@index([customerId])
   @@index([status, issuedAt])
   @@index([status, dueDate])
@@ -72,9 +103,12 @@ model Invoice {
 
 model Activity {
   id        String   @id @default(cuid())
+  workspaceId String
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
   type      String
   message   String
   createdAt DateTime @default(now())
 
+  @@index([workspaceId, createdAt])
   @@index([createdAt])
 }

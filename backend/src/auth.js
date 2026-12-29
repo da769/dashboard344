@@ -41,6 +41,7 @@ export function publicUser(user) {
     name: user.name,
     email: user.email,
     role: user.role,
+    workspaceId: user.workspaceId,
     createdAt: user.createdAt,
   }
 }
@@ -67,7 +68,7 @@ export async function authenticate(request, reply) {
 
   const user = await prisma.user.findUnique({
     where: { id: claims.sub },
-    select: { id: true, name: true, email: true, role: true, tokenVersion: true, createdAt: true },
+    select: { id: true, name: true, email: true, role: true, workspaceId: true, tokenVersion: true, createdAt: true },
   })
   if (!user || user.tokenVersion !== claims.ver) {
     return reply.code(401).send({ error: 'Invalid or revoked access token' })
@@ -83,4 +84,8 @@ export function requireRole(...roles) {
       return reply.code(403).send({ error: 'Insufficient permissions' })
     }
   }
+}
+
+export function tenantWhere(user, where = {}) {
+  return user.role === 'Admin' ? where : { ...where, workspaceId: user.workspaceId }
 }

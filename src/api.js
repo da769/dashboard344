@@ -54,7 +54,6 @@ export async function apiRequest(path, { method = 'GET', body, auth = true, sign
 }
 
 export const authApi = {
-  register: (data) => apiRequest('/api/auth/register', { method: 'POST', body: data, auth: false }),
   login: (data) => apiRequest('/api/auth/login', { method: 'POST', body: data, auth: false }),
   me: () => apiRequest('/api/auth/me'),
   logout: () => apiRequest('/api/auth/logout', { method: 'POST' }),
@@ -63,6 +62,12 @@ export const authApi = {
 export const dashboardApi = {
   summary: (filters, options) => apiRequest(`/api/dashboard/summary${queryString(filters)}`, options),
   activity: (filters, options) => apiRequest(`/api/activity${queryString(filters)}`, options),
+}
+
+export const adminApi = {
+  workspaces: () => apiRequest('/api/workspaces'),
+  createWorkspace: (data) => apiRequest('/api/workspaces', { method: 'POST', body: data }),
+  createUser: (data) => apiRequest('/api/users', { method: 'POST', body: data }),
 }
 
 function resourceApi(resource) {

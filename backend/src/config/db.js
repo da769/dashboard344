@@ -22,10 +22,3 @@ export async function disconnectDatabase() {
   await prisma.$disconnect()
   console.log('PostgreSQL database disconnected')
 }
-
-
-
-
-// import { PrismaClient } from '@prisma/client'
-
-// export const prisma = new PrismaClient()

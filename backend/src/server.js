@@ -9,6 +9,7 @@ import projectRoutes from './routes/project.routes.js'
 import invoiceRoutes from './routes/invoice.routes.js'
 import authRoutes from './routes/auth.routes.js'
 import userRoutes from './routes/user.routes.js'
+import workspaceRoutes from './routes/workspace.routes.js'
 import { assertAuthConfiguration } from './auth.js'
 import {
   prisma,
@@ -67,6 +68,7 @@ app.get('/health', async (request, reply) => {
 await app.register(dashboardRoutes)
 await app.register(authRoutes)
 await app.register(userRoutes)
+await app.register(workspaceRoutes)
 await app.register(customerRoutes)
 await app.register(projectRoutes)
 await app.register(invoiceRoutes)

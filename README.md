@@ -12,7 +12,7 @@ Example local value:
 VITE_API_BASE_URL=http://127.0.0.1:4000
 ```
 
-The backend must allow the frontend origin through `FRONTEND_ORIGIN`. The backend API requires JWT authentication for dashboard, activity, customer, project, and invoice endpoints. Sign in with an existing account, or register a Viewer account from `/register`.
+The backend must allow the frontend origin through `FRONTEND_ORIGIN`. The backend API requires JWT authentication for dashboard, activity, customer, project, and invoice endpoints. Sign in with an account created by an Admin. Admins can create workspaces and assign staff accounts to them; each staff account only sees its assigned workspace.
 
 ## Run and verify
 
@@ -29,6 +29,6 @@ Build the frontend with `npm run build`; run `npm run lint` for lint checks. The
 
 - Viewer: read dashboard and records.
 - Manager: read, create, and update customers, projects, and invoices.
-- Admin: all Manager capabilities, delete records, and change user roles.
+- Admin: full access to all workspaces, including deleting records, creating workspaces and staff accounts, and changing user roles.
 
 The browser keeps the short-lived access token in session storage and sends it as `Authorization: Bearer <token>`. Signing out calls the backend logout endpoint to revoke the token.

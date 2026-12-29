@@ -3,27 +3,10 @@ import { randomBytes } from 'node:crypto'
 import { prisma } from '../config/db.js'
 import { createAccessToken, publicUser } from '../auth.js'
 import { parseRequest } from '../http.js'
-import { loginSchema, registerSchema } from '../validators/auth.validator.js'
+import { loginSchema } from '../validators/auth.validator.js'
 
 const PASSWORD_COST = 12
 const dummyPasswordHash = bcrypt.hash(randomBytes(32).toString('base64url'), PASSWORD_COST)
-
-export async function register(request, reply) {
-  const data = parseRequest(registerSchema, request.body, reply, 'Invalid registration data')
-  if (!data) return
-
-  try {
-    const passwordHash = await bcrypt.hash(data.password, PASSWORD_COST)
-    const user = await prisma.user.create({
-      data: { name: data.name, email: data.email, passwordHash },
-      select: { id: true, name: true, email: true, role: true, tokenVersion: true, createdAt: true },
-    })
-    return reply.code(201).send({ user: publicUser(user) })
-  } catch (error) {
-    if (error?.code === 'P2002') return reply.code(409).send({ error: 'An account with this email already exists' })
-    throw error
-  }
-}
 
 export async function login(request, reply) {
   const data = parseRequest(loginSchema, request.body, reply, 'Invalid login data')

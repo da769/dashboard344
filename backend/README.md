@@ -19,22 +19,24 @@ Fastify API using Prisma Client and PostgreSQL. The customer, project, and invoi
 
 Set `JWT_SECRET` to a unique random value of at least 32 bytes and keep it in the deployment environment or an untracked local `.env`. Tokens are HS256 bearer access tokens, expire after 15 minutes by default (`JWT_EXPIRES_IN` can override this), and are checked against the current database user and token version on each request. Send tokens in the `Authorization` header over HTTPS and keep them out of logs.
 
-Public registration (`POST /api/auth/register`) always creates a Viewer. Create the initial Admin by temporarily providing `ADMIN_NAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` to `npm run auth:bootstrap-admin`; the command refuses to run after an Admin already exists. Use a secret manager or temporary process environment for the password, then remove those bootstrap values. Admins can subsequently change roles with `PATCH /api/users/:id/role`.
+There is no public registration. Create the initial Admin by temporarily providing `ADMIN_NAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` to `npm run auth:bootstrap-admin`; the command refuses to run after an Admin already exists. The migration creates a `Default Workspace` and assigns all existing data to it. Use a secret manager or temporary process environment for the bootstrap password, then remove those bootstrap values. Admins can create workspaces and staff accounts; staff are assigned a workspace and can only access records belonging to it. Admins can access records across all workspaces and change user roles.
 
-| Role | Read customers/projects/invoices/dashboard/activity | Create or update customers/projects/invoices | Delete customer/project/invoice | Change user roles |
+| Role | Workspace data access | Create or update customers/projects/invoices | Delete customer/project/invoice | Manage workspaces and users |
 | --- | --- | --- | --- | --- |
-| Viewer | Yes | No | No | No |
-| Manager | Yes | Yes | No | No |
-| Admin | Yes | Yes | Yes | Yes |
+| Viewer | Read assigned workspace | No | No | No |
+| Manager | Read assigned workspace | Assigned workspace | No | No |
+| Admin | Read and write all workspaces | All workspaces | All workspaces | Yes |
 
 `POST /api/auth/logout` increments the user token version, immediately invalidating all that user's access tokens. Role changes also invalidate the target user's existing tokens. Logging in again issues a fresh token.
 
 Endpoints:
 
-- `POST /api/auth/register` — `{ "name": "Example User", "email": "user@example.com", "password": "<12+ character password>" }`; returns `201` and public user data.
 - `POST /api/auth/login` — `{ "email": "user@example.com", "password": "<password>" }`; returns `accessToken`, `tokenType`, `expiresIn`, and public user data.
 - `GET /api/auth/me` — authenticated profile; never includes a password hash.
 - `POST /api/auth/logout` — authenticated token revocation; returns `204`.
+- `GET /api/workspaces` — Admin only; lists workspaces.
+- `POST /api/workspaces` — Admin only; `{ "name": "Operations" }`.
+- `POST /api/users` — Admin only; creates an account in an existing workspace using `name`, `email`, `password`, `role`, and `workspaceId`.
 - `PATCH /api/users/:id/role` — Admin only; `{ "role": "Admin" | "Manager" | "Viewer" }`.
 
 Passwords must be at least 12 characters and at most 72 UTF-8 bytes, then are hashed with bcrypt cost 12. Login uses a generic invalid-credentials response. Password hashes are never selected for API responses.
@@ -71,7 +73,7 @@ Supported values are customer status `active` or `inactive`; project status `pla
 - `409` for duplicate customer email or a customer delete blocked by related projects/invoices.
 - `500` for unexpected server errors. Internal database details are logged server-side and are not returned to clients.
 
-Customer email is trimmed and lowercased before persistence; the database unique constraint enforces uniqueness. Project and invoice create/update operations check that their customer exists, and PostgreSQL foreign keys enforce the relationship. Customer deletion is restricted while related records exist to preserve their history.
+Customer email is trimmed and lowercased before persistence; the database unique constraint enforces uniqueness. Every business and activity record has a required workspace ID. PostgreSQL composite foreign keys prevent projects and invoices from referencing customers in a different workspace. Project and invoice create/update operations check that their customer exists within the caller's workspace. Customer deletion is restricted while related records exist to preserve their history.
 
 ## Dashboard analytics
 
@@ -167,6 +169,7 @@ In another terminal, check health and create a customer:
 curl http://127.0.0.1:4000/health
 curl -X POST http://127.0.0.1:4000/api/customers \
   -H "Content-Type: application/json" \
+  -H "Authorization: Bearer <accessToken>" \
   -d '{"name":"Example Customer","email":"example@example.com"}'
 ```
 
@@ -174,16 +177,12 @@ Use the returned customer `id` to create a project or invoice. Then verify `GET 
 
 For analytics, create a paid invoice with `"status":"paid"` and a `paidAt` date, then request `GET /api/dashboard/summary?from=2026-01-01&to=2026-12-31`. Confirm invoiced revenue includes all invoices issued in the range while collected revenue and monthly revenue include only invoices paid in the range. Create/update a customer, project, or invoice and confirm it appears from `GET /api/activity?limit=20`.
 
-Authentication smoke test (replace placeholders locally and use a disposable account):
+Authentication smoke test (replace placeholders locally):
 
 ```bash
-curl -X POST http://127.0.0.1:4000/api/auth/register \
-  -H "Content-Type: application/json" \
-  -d '{"name":"Example User","email":"user@example.com","password":"<12+ character password>"}'
-
 curl -X POST http://127.0.0.1:4000/api/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"email":"user@example.com","password":"<same password>"}'
+  -d '{"email":"user@example.com","password":"<password set by Admin>"}'
 ```
 
-Use the returned access token as `Authorization: Bearer <accessToken>` for `GET /api/auth/me` and protected business routes. Verify a Viewer gets `403` from a customer create request, a Manager can create but gets `403` from delete, and an Admin can perform both. Call logout and confirm the prior token then receives `401`. Duplicate registration should return `409`; invalid inputs should return `400`.
+Use the returned access token as `Authorization: Bearer <accessToken>` for `GET /api/auth/me` and protected business routes. Verify a Viewer gets `403` from a customer create request, a Manager can create but gets `403` from delete, and an Admin can perform both. Create a second workspace and staff account as Admin, then confirm the staff account cannot read records from another workspace. Call logout and confirm the prior token then receives `401`. Duplicate account emails should return `409`; invalid inputs should return `400`.

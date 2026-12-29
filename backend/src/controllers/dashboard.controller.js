@@ -1,6 +1,7 @@
 import { prisma } from '../config/db.js'
 import { paginatedFindMany, parseRequest } from '../http.js'
 import { activityQuerySchema, dashboardQuerySchema } from '../validators/dashboard.validator.js'
+import { tenantWhere } from '../auth.js'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const MAX_RANGE_DAYS = 3660
@@ -43,24 +44,25 @@ function amount(value) {
   return value ?? 0
 }
 
-async function getInvoiceWindow(start, end, today) {
+async function getInvoiceWindow(start, end, today, user) {
   const issuedAt = { gte: start, lt: end }
+  const tenant = tenantWhere(user)
   const [invoiced, paid, paidWithoutDate, pending, overdue, collected] = await Promise.all([
-    prisma.invoice.aggregate({ where: { issuedAt }, _sum: { amount: true }, _count: { _all: true } }),
-    prisma.invoice.aggregate({ where: { issuedAt, status: 'paid' }, _sum: { amount: true }, _count: { _all: true } }),
-    prisma.invoice.aggregate({ where: { issuedAt, status: 'paid', paidAt: null }, _sum: { amount: true }, _count: { _all: true } }),
+    prisma.invoice.aggregate({ where: { ...tenant, issuedAt }, _sum: { amount: true }, _count: { _all: true } }),
+    prisma.invoice.aggregate({ where: { ...tenant, issuedAt, status: 'paid' }, _sum: { amount: true }, _count: { _all: true } }),
+    prisma.invoice.aggregate({ where: { ...tenant, issuedAt, status: 'paid', paidAt: null }, _sum: { amount: true }, _count: { _all: true } }),
     prisma.invoice.aggregate({
-      where: { issuedAt, status: 'pending', OR: [{ dueDate: null }, { dueDate: { gte: today } }] },
+      where: { ...tenant, issuedAt, status: 'pending', OR: [{ dueDate: null }, { dueDate: { gte: today } }] },
       _sum: { amount: true },
       _count: { _all: true },
     }),
     prisma.invoice.aggregate({
-      where: { issuedAt, OR: [{ status: 'overdue' }, { status: 'pending', dueDate: { lt: today } }] },
+      where: { ...tenant, issuedAt, OR: [{ status: 'overdue' }, { status: 'pending', dueDate: { lt: today } }] },
       _sum: { amount: true },
       _count: { _all: true },
     }),
     prisma.invoice.aggregate({
-      where: { status: 'paid', paidAt: { gte: start, lt: end } },
+      where: { ...tenant, status: 'paid', paidAt: { gte: start, lt: end } },
       _sum: { amount: true },
       _count: { _all: true },
     }),
@@ -78,7 +80,7 @@ async function getInvoiceWindow(start, end, today) {
   }
 }
 
-async function monthlyRows(start, end) {
+async function monthlyRows(start, end, workspaceId) {
   const firstMonth = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), 1))
   const afterLastMonth = new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), 1))
   const bucketEnd = afterLastMonth < end ? shiftMonth(afterLastMonth, 1) : afterLastMonth
@@ -88,21 +90,24 @@ async function monthlyRows(start, end) {
              COALESCE(SUM("amount"), 0)::double precision AS amount,
              COUNT(*)::int AS count
       FROM "Invoice"
-      WHERE "status" = 'paid' AND "paidAt" >= ${start} AND "paidAt" < ${end}
+      WHERE (${workspaceId}::text IS NULL OR "workspaceId" = ${workspaceId})
+        AND "status" = 'paid' AND "paidAt" >= ${start} AND "paidAt" < ${end}
       GROUP BY 1 ORDER BY 1
     `,
     prisma.$queryRaw`
       SELECT to_char(date_trunc('month', "createdAt"), 'YYYY-MM') AS month,
              COUNT(*)::int AS count
       FROM "Customer"
-      WHERE "createdAt" >= ${start} AND "createdAt" < ${end}
+      WHERE (${workspaceId}::text IS NULL OR "workspaceId" = ${workspaceId})
+        AND "createdAt" >= ${start} AND "createdAt" < ${end}
       GROUP BY 1 ORDER BY 1
     `,
     prisma.$queryRaw`
       SELECT to_char(date_trunc('month', "completedAt"), 'YYYY-MM') AS month,
              COUNT(*)::int AS count
       FROM "Project"
-      WHERE "completedAt" >= ${start} AND "completedAt" < ${end}
+      WHERE (${workspaceId}::text IS NULL OR "workspaceId" = ${workspaceId})
+        AND "completedAt" >= ${start} AND "completedAt" < ${end}
       GROUP BY 1 ORDER BY 1
     `,
   ])
@@ -110,7 +115,7 @@ async function monthlyRows(start, end) {
   const revenueByMonth = new Map(revenue.map((row) => [row.month, row]))
   const customersByMonth = new Map(customers.map((row) => [row.month, row.count]))
   const completionsByMonth = new Map(completions.map((row) => [row.month, row.count]))
-  const baselineCustomers = await prisma.customer.count({ where: { createdAt: { lt: start } } })
+  const baselineCustomers = await prisma.customer.count({ where: { ...(workspaceId ? { workspaceId } : {}), createdAt: { lt: start } } })
 
   const revenueTrend = []
   const customerGrowth = []
@@ -138,6 +143,8 @@ export async function getSummary(request, reply) {
   const query = parseRequest(dashboardQuerySchema, request.query, reply, 'Invalid dashboard date range')
   if (!query) return
   const range = resolveRange(query)
+  const workspaceId = request.user.role === 'Admin' ? null : request.user.workspaceId
+  const tenant = tenantWhere(request.user)
   if (range.end.getTime() - range.start.getTime() > MAX_RANGE_DAYS * DAY_MS) {
     return reply.code(400).send({ error: 'Date range cannot exceed 10 years' })
   }
@@ -145,18 +152,18 @@ export async function getSummary(request, reply) {
   const [customerTotal, customerStatuses, projectGroups, currentWindow, previousWindow,
     newCustomers, previousNewCustomers, completedProjects, previousCompletedProjects,
     trends, recentActivities] = await Promise.all([
-    prisma.customer.count(),
-    prisma.customer.groupBy({ by: ['status'], _count: { _all: true } }),
-    prisma.project.groupBy({ by: ['status'], _count: { _all: true }, _avg: { progress: true } }),
-    getInvoiceWindow(range.start, range.end, range.today),
-    getInvoiceWindow(range.previousStart, range.previousEnd, range.today),
-    prisma.customer.count({ where: { createdAt: { gte: range.start, lt: range.end } } }),
-    prisma.customer.count({ where: { createdAt: { gte: range.previousStart, lt: range.previousEnd } } }),
-    prisma.project.count({ where: { completedAt: { gte: range.start, lt: range.end } } }),
-    prisma.project.count({ where: { completedAt: { gte: range.previousStart, lt: range.previousEnd } } }),
-    monthlyRows(range.start, range.end),
+    prisma.customer.count({ where: tenant }),
+    prisma.customer.groupBy({ by: ['status'], where: tenant, _count: { _all: true } }),
+    prisma.project.groupBy({ by: ['status'], where: tenant, _count: { _all: true }, _avg: { progress: true } }),
+    getInvoiceWindow(range.start, range.end, range.today, request.user),
+    getInvoiceWindow(range.previousStart, range.previousEnd, range.today, request.user),
+    prisma.customer.count({ where: { ...tenant, createdAt: { gte: range.start, lt: range.end } } }),
+    prisma.customer.count({ where: { ...tenant, createdAt: { gte: range.previousStart, lt: range.previousEnd } } }),
+    prisma.project.count({ where: { ...tenant, completedAt: { gte: range.start, lt: range.end } } }),
+    prisma.project.count({ where: { ...tenant, completedAt: { gte: range.previousStart, lt: range.previousEnd } } }),
+    monthlyRows(range.start, range.end, workspaceId),
     prisma.activity.findMany({
-      where: { createdAt: { gte: range.start, lt: range.end } },
+      where: { ...tenant, createdAt: { gte: range.start, lt: range.end } },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: 10,
     }),
@@ -234,6 +241,7 @@ export async function listActivity(request, reply) {
   }
   return paginatedFindMany(prisma.activity, {
     where: {
+      ...tenantWhere(request.user),
       createdAt: { gte: range.start, lt: range.end },
       ...(query.q ? { OR: [
         { type: { contains: query.q, mode: 'insensitive' } },

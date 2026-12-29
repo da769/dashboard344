@@ -1,10 +1,10 @@
 import 'dotenv/config'
 import bcrypt from 'bcrypt'
 import { prisma } from '../config/db.js'
-import { registerSchema } from '../validators/auth.validator.js'
+import { bootstrapAdminSchema } from '../validators/auth.validator.js'
 
 async function bootstrapAdmin() {
-  const input = registerSchema.safeParse({
+  const input = bootstrapAdminSchema.safeParse({
     name: process.env.ADMIN_NAME,
     email: process.env.ADMIN_EMAIL,
     password: process.env.ADMIN_PASSWORD,
@@ -14,6 +14,9 @@ async function bootstrapAdmin() {
   const existingAdminCount = await prisma.user.count({ where: { role: 'Admin' } })
   if (existingAdminCount > 0) throw new Error('An Admin account already exists')
 
+  const workspace = await prisma.workspace.findFirst({ orderBy: { createdAt: 'asc' } })
+  if (!workspace) throw new Error('No workspace exists; deploy database migrations first')
+
   const passwordHash = await bcrypt.hash(input.data.password, 12)
   await prisma.user.upsert({
     where: { email: input.data.email },
@@ -22,6 +25,7 @@ async function bootstrapAdmin() {
       email: input.data.email,
       passwordHash,
       role: 'Admin',
+      workspaceId: workspace.id,
     },
     update: {
       name: input.data.name,

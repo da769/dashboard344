@@ -1,0 +1,3 @@
+.resource-success { margin: 0 0 16px; padding: 12px 14px; color: #236b4d; background: #effaf4; border: 1px solid #cdebd8; border-radius: 8px; font-size: 12px; }
+.dashboard-page > .panel { margin-bottom: 19px; }
+.dashboard-page .content-grid--bottom .panel { display: flex; flex-direction: column; gap: 16px; }

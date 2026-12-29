@@ -52,11 +52,6 @@ export function AuthProvider({ children }) {
     return result.user
   }
 
-  async function register(data) {
-    await authApi.register(data)
-    return login({ email: data.email, password: data.password })
-  }
-
   async function logout() {
     try {
       if (sessionStorage.getItem(TOKEN_KEY)) await authApi.logout()
@@ -67,7 +62,7 @@ export function AuthProvider({ children }) {
     }
   }
 
-  const value = { user, token, isLoading, login, register, logout }
+  const value = { user, token, isLoading, login, logout }
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
 

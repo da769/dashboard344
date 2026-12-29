@@ -5,6 +5,7 @@ export const createCustomerSchema = z.object({
   name: z.string().trim().min(2).max(200),
   email: z.string().trim().toLowerCase().email().max(320),
   status: customerStatusSchema.default('active'),
+  workspaceId: z.string().min(1).optional(),
 }).strict()
 
 export const updateCustomerSchema = z.object({
